@@ -1232,6 +1232,25 @@ function renderVehiculos() {
         <tr class="foot"><td>Total</td>${VEHS.map(x => `<td class="r num">${money(R[x.id].t)}</td>`).join('')}<td class="r num">${money(T)}</td></tr></tbody></table></div>` : `<p class="hint">No hay gastos de vehículos en ${whereTxt()}.</p>`}</div>`;
 }
 
+const PL3 = ['Nuevos empleados', 'Leo Muebles II', 'Leo Muebles'];
+function qForm() {
+  const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = `${m}-q${n}`;
+  const ex = (NOM().quincenas || []).find(q => q.id === id), byE = Object.fromEntries((ex?.lineas || []).map(l => [l.emp, l]));
+  const emps = NOM().empleados.filter(e => PL3.includes(e.planilla) || byE[e.id]).sort((a, b) => PL3.indexOf(a.planilla) - PL3.indexOf(b.planilla) || a.nombre.localeCompare(b.nombre));
+  const fecha = ex?.fecha || (n === 1 ? m + '-15' : lastDay(m));
+  return `<div class="panel" id="qfPanel"><div class="panel-head"><h2>${ex ? 'Editar' : 'Cargar'} quincena</h2><span class="hint">${mLabel(m)} · la nómina impresa de cada quincena</span></div>
+    <div class="chips" style="margin-bottom:12px">${[1, 2].map(k => `<button class="chip${k === n ? ' on' : ''}" data-qfn="${k}">${k === 1 ? 'Primera quincena (al 15)' : 'Segunda quincena (al ' + Number(lastDay(m).slice(8)) + ')'}</button>`).join('')}</div>
+    ${ex ? `<p class="explain" style="margin-bottom:12px">Esta quincena ya está cargada. Lo que cambies aquí la reemplaza.</p>` : ''}
+    <label class="f" style="max-width:220px;margin-bottom:10px">Fecha de pago<input type="date" id="qf-fecha" value="${fecha}"></label>
+    <div class="scroll"><table><thead><tr><th>Empleado</th><th>Planilla</th><th class="r">Sueldo mensual</th><th class="r">Salario ganado</th><th class="r">Descuento</th><th>Nota del descuento</th></tr></thead><tbody>
+    ${emps.map(e => { const l = byE[e.id]; const g = l ? l.ganado : (e.salario ? e.salario / 2 : '');
+      return `<tr><td>${esc(e.nombre)}</td><td class="hint">${esc(l?.planilla || e.planilla)}</td><td class="r num">${e.salario ? money(e.salario) : '—'}</td>
+        <td class="r"><input class="num" style="width:110px;text-align:right" type="number" min="0" step="0.01" inputmode="decimal" data-qg="${esc(e.id)}" value="${g === '' ? '' : g}" aria-label="Salario ganado de ${esc(e.nombre)}"></td>
+        <td class="r"><input class="num" style="width:100px;text-align:right" type="number" min="0" step="0.01" inputmode="decimal" data-qd="${esc(e.id)}" value="${l?.desc || ''}" aria-label="Descuento de ${esc(e.nombre)}"></td>
+        <td><input style="width:100%;min-width:140px" maxlength="80" data-qn="${esc(e.id)}" value="${esc(l?.descNota || '')}" placeholder="Ej. abono préstamo" aria-label="Nota del descuento de ${esc(e.nombre)}"></td></tr>`; }).join('')}</tbody></table></div>
+    <p class="hint" style="margin:8px 0">Ya trae el sueldo ÷ 2 de cada uno: cambia lo que sea distinto. Deja en blanco o en 0 a quien no cobró. Para agregar a alguien, primero agrégalo como empleado con su planilla.</p>
+    <div class="btns"><button class="btn primary" id="qfSave" type="button">Guardar quincena</button>${ex ? '<button class="btn danger" id="qfDel" type="button">Borrar esta quincena</button>' : ''}</div></div>`;
+}
 function fillEmpSel() { const s = $('#g-emp'), v = s.value; s.innerHTML = '<option value="">Ninguno</option>' + NOM().empleados.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join(''); s.value = v; }
 const cedKey = c => String(c || '').replace(/\D/g, '');
 function renderNomina() {
@@ -1318,6 +1337,7 @@ function renderNomina() {
     ${loans}
     ${cruce}
     ${quinc}
+    ${qForm()}
     <div class="panel"><div class="panel-head"><h2>Agregar empleado</h2><span class="hint">Para que sus pagos se sumen solos a su perfil</span></div>
       <div class="form"><label class="f">Nombre<input id="ne-nom" maxlength="80"></label><label class="f">Cómo aparece en las hojas<input id="ne-alias" maxlength="120" placeholder="Ej. Joelito, Joel (separa con comas)"></label>
       <label class="f">Planilla<input id="ne-pla" maxlength="40" placeholder="Ej. Leo Muebles"></label><label class="f">Sueldo mensual<input id="ne-sal" type="number" min="0" step="0.01" inputmode="decimal"></label><label class="f">Cédula<input id="ne-ced" maxlength="20" placeholder="Opcional"></label><label class="check"><input type="checkbox" id="ne-tss"> Está inscrito en la TSS</label>
@@ -1401,6 +1421,19 @@ function payRow(id, monto, colspan) {
     <p class="hint" style="margin:6px 0 0">Se anota también como gasto fijo pagado por transferencia en la fecha que elijas.</p></td></tr>`;
 }
 function renderOblig() {
+  renderObligCore();
+  const m = S.mes, nm = addM(m, 1);
+  $('#v-oblig').insertAdjacentHTML('beforeend', `<div class="panel"><div class="panel-head"><h2>Registrar una liquidación nueva</h2><span class="hint">Cuando te llegue la notificación de la TSS, el INFOTEP o el ISR</span></div>
+    <div class="form"><label class="f">Tipo<select id="lq-tipo">${Object.entries(OTIP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="f">Periodo (mes)<input id="lq-per" type="month" value="${m}"></label>
+      <label class="f">Monto a pagar<input id="lq-monto" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="f">Fecha límite de pago<input id="lq-vence" type="date"></label>
+      <label class="f">Referencia<input id="lq-ref" maxlength="40" placeholder="No. de notificación o liquidación"></label>
+      <label class="f">Nota<input id="lq-nota" maxlength="120" placeholder="Opcional"></label>
+      <div class="btns full"><button class="btn primary" id="liqAdd" type="button">Guardar liquidación</button></div></div>
+    <p class="hint" style="margin-top:8px">Queda como pendiente y te avisa antes de vencer. Cuando la pagues, toca "Registrar pago" en la tabla de arriba y se anota como gasto. Si dejas la fecha límite vacía, uso el día 3 (TSS, INFOTEP) o 10 (ISR) del mes siguiente.</p></div>`);
+}
+function renderObligCore() {
   const v = $('#v-oblig'), yr = S.mes.slice(0, 4), o = oblSummary(yr);
   if (!o.tx.length && !o.sc.length) { v.innerHTML = `<div class="panel empty"><p>Aún no hay impuestos, aportes ni seguros registrados para ${yr}.</p></div>`; return; }
   const pers = [...new Set(o.tx.map(t => t.periodo))].sort(), lastPer = pers[pers.length - 1];
@@ -1620,6 +1653,27 @@ document.addEventListener('click', async e => {
     const alias = $('#ne-alias').value.split(',').map(s => s.trim()).filter(Boolean);
     const e = { id, nombre: nom, alias: alias.length ? alias : [nom.split(' ')[0]], planilla: $('#ne-pla').value.trim() || 'Fuera de nómina', salario: parseFloat($('#ne-sal').value) || 0, cedula: $('#ne-ced').value.trim(), enTss: $('#ne-tss').checked };
     try { await saveCfg({ ...S.cfg, nomina: { ...N, empleados: [...N.empleados, e] } }); toast('Empleado agregado'); render(); } catch (x) { toast(errMsg(x)); } return; }
+  if (t.dataset.qfn) { S.qfn = Number(t.dataset.qfn); render(); $('#qfPanel')?.scrollIntoView({ block: 'start' }); return; }
+  if (t.id === 'qfSave' || t.id === 'qfDel') { const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = `${m}-q${n}`, N = NOM();
+    const rest = (N.quincenas || []).filter(q => q.id !== id);
+    if (t.id === 'qfDel') { if (S.qfDel !== id) { S.qfDel = id; toast('Toca "Borrar esta quincena" otra vez para confirmar.'); return; }
+      try { await saveCfg({ ...S.cfg, nomina: { ...N, quincenas: rest } }); S.qfDel = null; toast('Quincena borrada'); render(); } catch (x) { toast(errMsg(x)); } return; }
+    const fecha = $('#qf-fecha').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha de pago.'); return; }
+    const ex = (N.quincenas || []).find(q => q.id === id), old = Object.fromEntries((ex?.lineas || []).map(l => [l.emp, l])), lineas = [];
+    document.querySelectorAll('[data-qg]').forEach(i => { const e = empById(i.dataset.qg); if (!e) return;
+      const ganado = Math.round((parseFloat(i.value) || 0) * 100) / 100, desc = Math.round((parseFloat($(`[data-qd="${e.id}"]`).value) || 0) * 100) / 100, descNota = $(`[data-qn="${e.id}"]`).value.trim();
+      if (!ganado && !desc && !old[e.id]) return;
+      lineas.push({ emp: e.id, planilla: old[e.id]?.planilla || e.planilla, ganado, desc, descNota, neto: Math.round((ganado - desc) * 100) / 100 }); });
+    if (!lineas.length) { toast('Escribe el salario ganado de al menos un empleado.'); return; }
+    const q = { ...(ex || {}), id, periodo: m, titulo: (n === 1 ? 'Primera' : 'Segunda') + ' quincena de ' + mLabel(m).split(' ')[0].toLowerCase(), desde: n === 1 ? m + '-01' : m + '-16', fecha, lineas };
+    try { await saveCfg({ ...S.cfg, nomina: { ...N, quincenas: [...rest, q].sort((a, b) => a.id.localeCompare(b.id)) } }); toast(`Quincena guardada: ${lineas.length} empleados, neto ${money(lineas.reduce((a, l) => a + l.neto, 0))}`); render(); } catch (x) { toast(errMsg(x)); } return; }
+  if (t.id === 'liqAdd') { const tipo = $('#lq-tipo').value, per = $('#lq-per').value, monto = Math.round((parseFloat($('#lq-monto').value) || 0) * 100) / 100, vence = $('#lq-vence').value;
+    if (!/^\d{4}-\d{2}$/.test(per)) { toast('Elige el periodo (mes).'); return; } if (!(monto > 0)) { toast('Escribe el monto a pagar.'); return; }
+    const ob = JSON.parse(JSON.stringify(oblig())), id = `${tipo}-${per}`, prev = (ob.impuestos || []).find(x => x.id === id);
+    if (prev?.estado === 'pagado' && S.liqOver !== id) { S.liqOver = id; toast(`${OTIP[tipo]} de ${mLabel(per)} ya está pagado. Toca Guardar otra vez para reemplazarlo.`); return; }
+    const nt = { id, tipo, periodo: per, monto, ref: $('#lq-ref').value.trim(), emision: todayISO(), estado: 'pendiente', nota: $('#lq-nota').value.trim(), ...(vence ? { vence } : {}) };
+    ob.impuestos = [...(ob.impuestos || []).filter(x => x.id !== id), nt];
+    try { await saveCfg({ ...S.cfg, oblig: ob }); S.liqOver = null; toast(`${OTIP[tipo]} de ${mLabel(per)} registrado como pendiente`); render(); } catch (x) { toast(errMsg(x)); } return; }
   if (t.id === 'abAdd') { const monto = Math.round((parseFloat($('#ab-monto').value) || 0) * 100) / 100, fecha = $('#ab-fecha').value;
     if (!(monto > 0)) { toast('Escribe el monto que pagó.'); return; } if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha.'); return; }
     const N = NOM(), a = { id: 'ab_' + uid(), emp: $('#ab-emp').value, fecha, monto, forma: $('#ab-forma').value, nota: $('#ab-nota').value.trim() };

@@ -771,6 +771,8 @@ function matchSpec(g, sp, suc, q) {
   if (suc && !(g.suc === suc || g.suc === 'all')) return false;
   if (q && !((g.desc || '').toLowerCase().includes(q) || (g.prov || '').toLowerCase().includes(q) || (g.nota || '').toLowerCase().includes(q))) return false;
   if (sp.dia && g.fecha !== sp.dia) return false;
+  if (sp.desde && (g.fecha || '') < sp.desde) return false;
+  if (sp.hasta && (g.fecha || '') > sp.hasta) return false;
   if (sp.veh && !(hasVeh(g) && g.veh === sp.veh)) return false;
   if (sp.anyVeh && !hasVeh(g)) return false;
   if (sp.vk && vehKind(g) !== sp.vk) return false;
@@ -791,6 +793,7 @@ function specTitle(sp) {
   if (sp.sinComp) t = 'Gastos sin comprobante';
   if (sp.sinMonto) t = 'Movimientos sin monto';
   if (sp.dia) t = (sp.tipo ? T[sp.tipo] : 'Movimientos') + ' del ' + fmtDate(sp.dia);
+  if (sp.desde && sp.hasta) t += ' · ' + fmtDate(sp.desde) + ' al ' + fmtDate(sp.hasta);
   if (sp.anyVeh) t = 'Gastos de los vehículos';
   if (sp.veh) t = (VEH[sp.veh]?.n || 'Vehículo') + (sp.vk ? ' · ' + VK[sp.vk] : '') + (sp.dia ? ' · ' + fmtDate(sp.dia) : '');
   if (sp.sinVeh) t = 'Transporte y mantenimiento sin vehículo';
@@ -1200,12 +1203,47 @@ function renderFondos() {
   const amt = id => { const row = c.fcat[id]; return row ? (S.vsuc ? row[S.vsuc] : row.t) : 0; };
   const total = sumDays(d, days, 'fon'), ks = FCATS.filter(k => amt(k.id));
   v.innerHTML = `${sucChips()}
-    <div class="kpis">${kpi('Total apartado a fondos', total, { tipo: 'fondo', ...sc }, true)}${ks.map(k => kpi(esc(k.n), amt(k.id), { tipo: 'fondo', cat: k.id, ...sc })).join('')}</div>
+    <div class="kpis">${kpi('Total apartado a fondos', total, { tipo: 'fondo', ...sc }, true)}${ks.map(k => kpi(esc(k.n), amt(k.id), { tipo: 'fondo', cat: k.id, ...sc })).join('')}${(() => { const m = S.mes, q = (a, b) => items(m).filter(g => tipoOf(g) === 'fondo' && g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b && (!S.vsuc || g.suc === S.vsuc)).reduce((x, g) => x + g.monto, 0);
+      const p = [[m + '-01', m + '-15'], [m + '-16', lastDay(m)]]; return amt('f_quincena') ? p.map(([a, b]) => kpi('↳ Quincena del ' + Number(b.slice(8)), q(a, b), { tipo: 'fondo', cat: 'f_quincena', desde: a, hasta: b, ...sc })).join('') : ''; })()}</div>
     <p class="explain">Los fondos son dinero que apartas (ahorros). <strong>No cuentan como gasto</strong>, pero sí salen de la caja, por eso se restan en Caja y depósitos.</p>
     <div class="panel"><div class="panel-head"><h2>Fondos por día</h2><span class="hint">${whereTxt()}</span></div>
     ${days.length ? `<div class="scroll"><table><thead><tr><th>Día</th><th class="r">Apartado ese día</th></tr></thead><tbody>
       ${days.map(k => `<tr><td>${dl({ dia: k, tipo: 'fondo', ...sc }, dayName(k))}</td><td class="r num">${cellM({ dia: k, tipo: 'fondo', ...sc }, d[k].fon)}</td></tr>`).join('')}
-      <tr class="foot"><td>Total</td><td class="r num">${money(total)}</td></tr></tbody></table></div>` : `<p class="hint">No hay fondos registrados en ${whereTxt()}. Regístralos en Movimientos → Fondo.</p>`}</div>`;
+      <tr class="foot"><td>Total</td><td class="r num">${money(total)}</td></tr></tbody></table></div>` : `<p class="hint">No hay fondos registrados en ${whereTxt()}. Regístralos en Movimientos → Fondo.</p>`}</div>
+    ${fondoSaldos()}`;
+}
+function fondoSaldos() {
+  const m = S.mes, U = (S.cfg.fondoUsos || []), all = [];
+  for (const d of Object.values(S.months)) for (const g of Object.values(d?.items || {})) if (g && tipoOf(g) === 'fondo') all.push(g);
+  const ap = k => all.filter(g => (FCAT[g.cat] ? g.cat : 'fondos') === k).reduce((a, g) => a + g.monto, 0), us = k => U.filter(u => u.fondo === k).reduce((a, u) => a + u.monto, 0);
+  const ks = FCATS.filter(k => ap(k.id) || us(k.id)), tA = ks.reduce((a, k) => a + ap(k.id), 0), tU = ks.reduce((a, k) => a + us(k.id), 0);
+  // quincena cycle: 1-15 / 16-end
+  const last = lastDay(m), per = [[m + '-01', m + '-15', 1], [m + '-16', last, 2]];
+  const qs = NOM().quincenas || [];
+  const qPers = [...new Set(all.filter(g => g.cat === 'f_quincena').map(g => g.fecha.slice(0, 7)))].sort().flatMap(mm => [[mm + '-01', mm + '-15', 1, mm], [mm + '-16', lastDay(mm), 2, mm]])
+    .map(([a, b, n, mm]) => ({ a, b, n, mm, j: all.filter(g => g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b).reduce((x, g) => x + g.monto, 0), u: U.filter(u => u.fondo === 'f_quincena' && u.fecha >= a && u.fecha <= b).reduce((x, u) => x + u.monto, 0) }))
+    .filter(p => p.j || p.u);
+  const qSub = qPers.map(p => `<tr><td style="padding-left:28px">↳ ${dl({ tipo: 'fondo', cat: 'f_quincena', desde: p.a, hasta: p.b }, `Quincena del ${Number(p.b.slice(8))} de ${mLabel(p.mm).split(' ')[0].toLowerCase()}`)}<span class="cell-b">Acumulado del ${fmtDate(p.a)} al ${fmtDate(p.b)}</span></td><td class="r num">${money(p.j)}</td><td class="r num">${p.u ? money(p.u) : '—'}</td><td class="r num">${money(p.j - p.u)}${p.u >= p.j - 0.005 && p.j ? ' <span class="st good">Usado</span>' : p.b < todayISO() ? ' <span class="st warn">Sin registrar uso</span>' : ' <span class="st">Acumulando</span>'}</td></tr>`).join('');
+  const cyc = per.map(([a, b, n]) => { const j = all.filter(g => g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b).reduce((x, g) => x + g.monto, 0);
+    const q = qs.find(q => q.id === `${m}-q${n}`), qn = q ? q.lineas.reduce((x, l) => x + l.neto, 0) : null;
+    const u = U.filter(u => u.fondo === 'f_quincena' && u.fecha >= a && u.fecha <= b).reduce((x, u) => x + u.monto, 0);
+    return `<tr><td>${n === 1 ? 'Primera' : 'Segunda'} quincena <span class="cell-b">${fmtDate(a)} – ${fmtDate(b)}</span></td><td class="r num">${money(j)}</td><td class="r num">${u ? money(u) : '—'}</td><td class="r num">${qn == null ? '<span class="hint">Sin cargar</span>' : money(qn)}</td><td class="r num">${qn == null ? '—' : `<span class="${j - qn < 0 ? 'neg' : 'pos'}">${j - qn < 0 ? 'Faltaron ' + money(qn - j) : 'Sobraron ' + money(j - qn)}</span>`}</td></tr>`; }).join('');
+  return `<div class="panel" id="fuPanel"><div class="panel-head"><h2>Saldo de cada fondo</h2><span class="hint">Lo apartado menos lo que se ha usado</span></div>
+    ${ks.length ? `<div class="scroll"><table><thead><tr><th>Fondo</th><th class="r">Apartado</th><th class="r">Usado</th><th class="r">Saldo</th></tr></thead><tbody>
+    ${ks.map(k => `<tr${k.id === 'f_quincena' ? ' class="sub"' : ''}><td>${dl({ tipo: 'fondo', cat: k.id }, esc(k.n))}</td><td class="r num">${money(ap(k.id))}</td><td class="r num">${us(k.id) ? money(us(k.id)) : '—'}</td><td class="r num"><strong>${money(ap(k.id) - us(k.id))}</strong></td></tr>${k.id === 'f_quincena' ? qSub : ''}`).join('')}
+    <tr class="foot"><td>Total</td><td class="r num">${money(tA)}</td><td class="r num">${money(tU)}</td><td class="r num">${money(tA - tU)}</td></tr></tbody></table></div>` : '<p class="hint">Todavía no hay fondos.</p>'}
+    <h3 style="font-size:16px;margin:16px 0 8px">Fondo de quincena en ${mLabel(m)}</h3>
+    <p class="hint" style="margin:0 0 8px">El fondo se reinicia en cada pago de quincena: lo apartado del 1 al 15 es para la nómina del 15, y lo del 16 al fin de mes para la del ${Number(last.slice(8))}.</p>
+    <div class="scroll"><table><thead><tr><th>Periodo</th><th class="r">Juntado en el fondo</th><th class="r">Usado (registrado)</th><th class="r">Nómina neta de esa quincena</th><th class="r">Diferencia</th></tr></thead><tbody>${cyc}</tbody></table></div>
+    ${U.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Usos registrados</h3><div class="scroll"><table><thead><tr><th>Fecha</th><th>Fondo</th><th>Para qué</th><th class="r">Monto</th><th></th></tr></thead><tbody>
+      ${[...U].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(u => `<tr><td class="num">${fmtDate(u.fecha)}</td><td>${esc(FCAT[u.fondo]?.n || u.fondo)}</td><td>${esc(u.nota || '')}</td><td class="r num">${money(u.monto, true)}</td><td class="r"><button class="lnk danger" data-fudel="${esc(u.id)}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <h3 style="font-size:16px;margin:16px 0 8px">Registrar que se usó un fondo</h3>
+    <div class="form"><label class="f">Fondo<select id="fu-fondo">${FCATS.map(k => `<option value="${k.id}">${esc(k.n)}</option>`).join('')}</select></label>
+      <label class="f">Monto usado<input id="fu-monto" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="f">Fecha<input id="fu-fecha" type="date" value="${todayISO().slice(0, 7) === m ? todayISO() : last}"></label>
+      <label class="f">Para qué se usó<input id="fu-nota" maxlength="120" placeholder="Ej. Pago de la quincena del 30"></label>
+      <div class="btns full"><button class="btn primary" id="fuAdd" type="button">Guardar uso</button></div></div>
+    <p class="hint" style="margin-top:8px">Usar un fondo no cambia la caja: ese dinero ya salió de la caja el día que se apartó. Por eso, si la nómina se paga con el fondo, no la anotes otra vez como gasto del día.</p></div>`;
 }
 
 function renderVehiculos() {
@@ -1674,6 +1712,12 @@ document.addEventListener('click', async e => {
     const nt = { id, tipo, periodo: per, monto, ref: $('#lq-ref').value.trim(), emision: todayISO(), estado: 'pendiente', nota: $('#lq-nota').value.trim(), ...(vence ? { vence } : {}) };
     ob.impuestos = [...(ob.impuestos || []).filter(x => x.id !== id), nt];
     try { await saveCfg({ ...S.cfg, oblig: ob }); S.liqOver = null; toast(`${OTIP[tipo]} de ${mLabel(per)} registrado como pendiente`); render(); } catch (x) { toast(errMsg(x)); } return; }
+  if (t.id === 'fuAdd') { const monto = Math.round((parseFloat($('#fu-monto').value) || 0) * 100) / 100, fecha = $('#fu-fecha').value;
+    if (!(monto > 0)) { toast('Escribe el monto usado.'); return; } if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha.'); return; }
+    const u = { id: 'fu_' + uid(), fondo: $('#fu-fondo').value, monto, fecha, nota: $('#fu-nota').value.trim() };
+    try { await saveCfg({ ...S.cfg, fondoUsos: [...(S.cfg.fondoUsos || []), u] }); toast(`Uso de ${money(monto)} guardado`); render(); $('#fuPanel')?.scrollIntoView({ block: 'start' }); } catch (x) { toast(errMsg(x)); } return; }
+  if (t.dataset.fudel) { if (S.fuDel !== t.dataset.fudel) { S.fuDel = t.dataset.fudel; toast('Toca "Quitar" otra vez para borrarlo.'); return; }
+    try { await saveCfg({ ...S.cfg, fondoUsos: (S.cfg.fondoUsos || []).filter(u => u.id !== t.dataset.fudel) }); S.fuDel = null; toast('Uso borrado'); render(); } catch (x) { toast(errMsg(x)); } return; }
   if (t.id === 'abAdd') { const monto = Math.round((parseFloat($('#ab-monto').value) || 0) * 100) / 100, fecha = $('#ab-fecha').value;
     if (!(monto > 0)) { toast('Escribe el monto que pagó.'); return; } if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha.'); return; }
     const N = NOM(), a = { id: 'ab_' + uid(), emp: $('#ab-emp').value, fecha, monto, forma: $('#ab-forma').value, nota: $('#ab-nota').value.trim() };

@@ -1668,7 +1668,7 @@ document.addEventListener('click', async e => {
     try { for (const [m, doc] of Object.entries(d.months || {})) { const its = Object.fromEntries(Object.entries(doc.items || {}).filter(([, g]) => g !== undefined)); n += Object.values(its).filter(Boolean).length; nd += Object.values(its).filter(g => g === null).length;
         const ref = S.db.doc('meses/' + m); const sn = await ref.get(); if (sn.exists) await ref.update({ items: its }); else await ref.set({ items: Object.fromEntries(Object.entries(its).filter(([, g]) => g)) }); }
       for (const [id, f] of Object.entries(d.cxp || {})) await S.db.doc('cxp/' + id).set(f);
-      if (d.cfg && (d.cfg.notasDep || d.cfg.oblig || d.cfg.nomina)) await saveCfg({ ...S.cfg, ...(d.cfg.notasDep ? { notasDep: d.cfg.notasDep } : {}), ...(d.cfg.oblig ? { oblig: d.cfg.oblig } : {}), ...(d.cfg.nomina ? { nomina: d.cfg.nomina } : {}) });
+      if (d.cfg && (d.cfg.notasDep || d.cfg.oblig || d.cfg.nomina || d.cfg.fondoUsos)) await saveCfg({ ...S.cfg, ...(d.cfg.notasDep ? { notasDep: d.cfg.notasDep } : {}), ...(d.cfg.oblig ? { oblig: d.cfg.oblig } : {}), ...(d.cfg.nomina ? { nomina: d.cfg.nomina } : {}), ...(d.cfg.fondoUsos ? { fondoUsos: d.cfg.fondoUsos } : {}) });
       S.bkData = null; $('#bkConfirm').hidden = true; $('#bkInfo').hidden = true; $('#bkFile').value = '';
       toast(`Se agregaron ${n} movimientos` + (nd ? ` y se quitaron ${nd}` : '')); render(); } catch (x) { toast(errMsg(x)); } return; }
   if (t.id === 'bkYes') { try { await S.db.importAll(S.bkData); S.bkData = null; toast('Copia restaurada'); render(); } catch (x) { toast(errMsg(x)); } return; }

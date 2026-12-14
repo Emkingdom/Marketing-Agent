@@ -1305,7 +1305,7 @@ function renderNomina() {
   const rows = E.map(e => { const c = byEmp[e.id] || {}, q = qByEmp[e.id] || { neto: 0 }; return { e, c, q, t: q.neto + (c.t || 0) }; }).filter(r => r.t || r.e.planilla !== 'Solo en TSS');
   rows.sort((a, b) => b.t - a.t || a.e.nombre.localeCompare(b.e.nombre));
   const LB = loanBook(), lks = Object.keys(LB).filter(id => LB[id].prestado || LB[id].abonado).sort((a, b) => LB[b].saldo - LB[a].saldo || empById(a).nombre.localeCompare(empById(b).nombre));
-  const lT = k => lks.reduce((a, id) => a + LB[id][k], 0);
+  const lT = k => lks.reduce((a, id) => a + (k === 'saldo' ? Math.max(0, LB[id].saldo) : LB[id][k]), 0);
   const loans = `<div class="panel" id="loanPanel"><div class="panel-head"><h2>Préstamos y avances</h2><span class="hint">Lo que se le ha prestado a cada empleado, lo que ha pagado y lo que debe</span></div>
     <div class="kpis" style="margin-bottom:12px">${kpi('Le deben a la empresa', lT('saldo'), null, true)}${kpi('Prestado', lT('prestado'), { tipo: 'gasto', anyEmp: true, ek: 'prestamo' })}${kpi('Pagado (abonos)', lT('abonado'))}</div>
     ${lks.length ? `<div class="scroll"><table><thead><tr><th>Empleado</th><th class="r">Prestado</th><th class="r">Pagado</th><th class="r">Debe</th></tr></thead><tbody>
@@ -1321,6 +1321,25 @@ function renderNomina() {
       <label class="f full">Comentario<input id="ab-nota" maxlength="120" placeholder="Opcional. Ej. descontado en la quincena del 30"></label>
       <div class="btns full"><button class="btn primary" id="abAdd" type="button">Guardar abono</button></div></div>
     <p class="hint" style="margin-top:8px">Los abonos no cambian la caja ni los gastos: solo bajan lo que el empleado debe. Si el empleado devuelve efectivo a la tienda, regístralo también como ingreso del día si quieres que cuente en el cuadre.</p></div>`;
+  const VL = (() => { const L = []; for (const d of Object.values(S.months)) for (const g of Object.values(d?.items || {})) if (g && hasEmp(g) && empKind(g) === 'vacaciones') L.push(g); return L.sort((a, b) => b.fecha.localeCompare(a.fecha)); })();
+  const vByE = {}; for (const g of VL) (vByE[g.emp] ||= []).push(g);
+  const vYear = m.slice(0, 4), vks = Object.keys(vByE).sort((a, b) => vByE[b][0].fecha.localeCompare(vByE[a][0].fecha));
+  const vacs = `<div class="panel" id="vacPanel"><div class="panel-head"><h2>Vacaciones</h2><span class="hint">Pagos de vacaciones de cada empleado</span></div>
+    ${vks.length ? `<div class="scroll"><table><thead><tr><th>Empleado</th><th>Último pago</th><th class="r">Pagado en ${vYear}</th></tr></thead><tbody>
+    ${vks.map(id => { const L = vByE[id], e = empById(id); return `<tr><td><details class="nd"><summary><strong>${esc(e.nombre)}</strong> <span class="lnk">Ver pagos</span></summary><table><thead><tr><th>Fecha</th><th>Sucursal</th><th>Cómo</th><th>Detalle</th><th class="r">Monto</th></tr></thead><tbody>
+      ${L.map(g => `<tr><td class="num">${fmtDate(g.fecha)}</td><td>${esc(name(g.suc))}</td><td>${esc(METODOS.gasto[g.metodo] || g.metodo || '')}</td><td>${esc([g.desc, g.nota].filter(Boolean).join(' · '))}</td><td class="r num">${money(g.monto, true)}</td></tr>`).join('')}</tbody></table></details></td>
+      <td class="num">${fmtDate(L[0].fecha)} · ${money(L[0].monto, true)}</td><td class="r num">${money(L.filter(g => g.fecha.startsWith(vYear)).reduce((a, g) => a + g.monto, 0))}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="hint">Aún no hay pagos de vacaciones registrados en los meses cargados.</p>'}
+    <h3 style="font-size:16px;margin:16px 0 8px">Registrar pago de vacaciones</h3>
+    <div class="form"><label class="f">Empleado<select id="va-emp">${[...E].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(e => `<option value="${esc(e.id)}"${S.empSel === e.id ? ' selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select></label>
+      <label class="f">Monto pagado<input id="va-monto" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      <label class="f">Fecha del pago<input id="va-fecha" type="date" value="${todayISO()}"></label>
+      <label class="f">Sucursal que pagó<select id="va-suc">${SUCS.map(x => `<option value="${x}">${esc(name(x))}</option>`).join('')}</select></label>
+      <label class="f">Cómo se pagó<select id="va-met">${Object.entries(METODOS.gasto).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+      <label class="f">Días de vacaciones<input id="va-dias" type="number" min="0" step="1" inputmode="numeric" placeholder="Opcional"></label>
+      <label class="f full">Período o comentario<input id="va-nota" maxlength="120" placeholder="Opcional. Ej. vacaciones 2026, del 15 al 29 de diciembre"></label>
+      <label class="full" style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer"><input id="va-fondo" type="checkbox" style="width:18px;height:18px;margin:0;flex:none"> Salió del fondo de vacaciones (también lo descuenta del saldo del fondo)</label>
+      <div class="btns full"><button class="btn primary" id="vaAdd" type="button">Guardar pago de vacaciones</button></div></div>
+    <p class="hint" style="margin-top:8px">Se guarda como gasto de nómina del empleado en la fecha y sucursal elegidas. Si se pagó en efectivo, cuenta en el cuadre de caja de ese día.</p></div>`;
   const tssSt = e => { const t = tssOf(e); return t?.tss ? 'si' : e.enTss === false ? 'no' : e.enTss === true ? 'si' : 'pend'; };
   const TSL = { si: ['En la TSS', 'good'], no: ['No está en la TSS', 'bad'], pend: ['Sin confirmar', 'warn'] };
   const tssBadge = e => { const s = tssSt(e); return `<span class="st ${TSL[s][1]}">${TSL[s][0]}</span>`; };
@@ -1346,6 +1365,7 @@ function renderNomina() {
     prof = `<div class="panel" id="empProf"><div class="panel-head"><h2>${esc(sel.nombre)}</h2><button class="btn small" data-empsel="">Cerrar perfil</button></div>
       ${tssMes ? `<p style="margin:0 0 10px">${tssBadge(sel)}${sel.tssNota ? ` <span class="hint">${esc(sel.tssNota)}</span>` : ''}</p>` : ''}
       <div class="kv" style="max-width:560px;margin-bottom:12px">${[['Planilla', sel.planilla], ['Sucursal', sel.sucursal], ['Cargo', sel.cargo], ['Cédula', sel.cedula], ['Fecha de entrada', sel.entrada], ['Sueldo mensual (nómina)', sel.salario ? money(sel.salario, true) : ''],
+        vByE[sel.id] && ['Último pago de vacaciones', fmtDate(vByE[sel.id][0].fecha) + ' · ' + money(vByE[sel.id][0].monto, true)],
         ['Lo identifico en tus hojas como', (sel.alias || []).join(', ')], ts?.tss && ['Salario reportado a la TSS', money(ts.tss.reportado ?? ts.tss.salario, true)], ts?.tss && ['Aporte TSS del mes (empresa + empleado)', money(ts.tss.total, true)], ts?.infotep && ['INFOTEP del mes', money(ts.infotep.monto, true)]]
         .filter(x => x && x[1]).map(([a, b]) => `<span class="lbl">${esc(a)}</span><span class="num">${esc(b)}</span>`).join('')}</div>
       <div class="kpis">${kpi('Total recibido en ' + mLabel(m), tot, null, true)}${kpi('Nómina (quincenas)', q.neto)}${Object.keys(EK).filter(k => c[k]).map(k => kpi(EK[k], c[k], { tipo: 'gasto', emp: sel.id, ek: k })).join('')}</div>
@@ -1373,6 +1393,7 @@ function renderNomina() {
       ${rows.map(({ e, c, q, t }) => `<tr${S.empSel === e.id ? ' class="sub"' : ''}><td><button class="cellbtn" data-empsel="${esc(e.id)}"><strong>${esc(e.nombre)}</strong></button><span class="cell-b">${[e.planilla, e.sucursal, e.cargo].filter(Boolean).map(esc).join(' · ')}</span>${tssMes ? tssBadge(e) : ''}${e.revisar ? ' <span class="st bad">Revisar</span>' : ''}</td><td class="r num">${q.neto ? money(q.neto) : '<span class="hint">—</span>'}</td>${Object.keys(EK).map(k => `<td class="r num">${cm({ tipo: 'gasto', emp: e.id, ek: k }, c[k] || 0)}</td>`).join('')}<td class="r num"><strong>${money(t)}</strong></td></tr>`).join('')}
       <tr class="foot"><td>Total</td><td class="r num">${money(qNeto)}</td>${Object.keys(EK).map(k => `<td class="r num">${money(sumK(k))}</td>`).join('')}<td class="r num">${money(qNeto + cajaT)}</td></tr></tbody></table></div></div>
     ${loans}
+    ${vacs}
     ${cruce}
     ${quinc}
     ${qForm()}
@@ -1718,6 +1739,14 @@ document.addEventListener('click', async e => {
     try { await saveCfg({ ...S.cfg, fondoUsos: [...(S.cfg.fondoUsos || []), u] }); toast(`Uso de ${money(monto)} guardado`); render(); $('#fuPanel')?.scrollIntoView({ block: 'start' }); } catch (x) { toast(errMsg(x)); } return; }
   if (t.dataset.fudel) { if (S.fuDel !== t.dataset.fudel) { S.fuDel = t.dataset.fudel; toast('Toca "Quitar" otra vez para borrarlo.'); return; }
     try { await saveCfg({ ...S.cfg, fondoUsos: (S.cfg.fondoUsos || []).filter(u => u.id !== t.dataset.fudel) }); S.fuDel = null; toast('Uso borrado'); render(); } catch (x) { toast(errMsg(x)); } return; }
+  if (t.id === 'vaAdd') { const monto = Math.round((parseFloat($('#va-monto').value) || 0) * 100) / 100, fecha = $('#va-fecha').value, e = empById($('#va-emp').value);
+    if (!e) { toast('Elige el empleado.'); return; } if (!(monto > 0)) { toast('Escribe el monto pagado.'); return; } if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha del pago.'); return; }
+    const dias = parseInt($('#va-dias').value, 10), extra = $('#va-nota').value.trim().replace(/avance|pr[eé]stamo/gi, ''), gid = uid();
+    const g = { id: gid, tipo: 'gasto', fecha, monto, suc: $('#va-suc').value, cat: 'nomina', emp: e.id, desc: 'Pago de vacaciones · ' + e.nombre, prov: '', metodo: $('#va-met').value, comp: false,
+      nota: [dias > 0 ? dias + ' días' : '', extra].filter(Boolean).join(' · '), ts: new Date().toISOString() };
+    try { await patchMonth(fecha.slice(0, 7), { items: { [gid]: g } });
+      if ($('#va-fondo').checked) await saveCfg({ ...S.cfg, fondoUsos: [...(S.cfg.fondoUsos || []), { id: 'fu_' + uid(), fondo: 'f_vacaciones', monto, fecha, nota: 'Vacaciones de ' + e.nombre, gasto: gid }] });
+      toast(`Vacaciones de ${e.nombre}: ${money(monto)} guardado`); render(); $('#vacPanel')?.scrollIntoView({ block: 'start' }); } catch (x) { toast(errMsg(x)); } return; }
   if (t.id === 'abAdd') { const monto = Math.round((parseFloat($('#ab-monto').value) || 0) * 100) / 100, fecha = $('#ab-fecha').value;
     if (!(monto > 0)) { toast('Escribe el monto que pagó.'); return; } if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { toast('Elige la fecha.'); return; }
     const N = NOM(), a = { id: 'ab_' + uid(), emp: $('#ab-emp').value, fecha, monto, forma: $('#ab-forma').value, nota: $('#ab-nota').value.trim() };

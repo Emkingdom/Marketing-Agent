@@ -1222,21 +1222,22 @@ function fondoSaldos() {
   // quincena cycle: 1-15 / 16-end
   const last = lastDay(m), per = [[m + '-01', m + '-15', 1], [m + '-16', last, 2]];
   const qs = NOM().quincenas || [];
-  const qPers = [...new Set(all.filter(g => g.cat === 'f_quincena').map(g => g.fecha.slice(0, 7)))].sort().flatMap(mm => [[mm + '-01', mm + '-15', 1, mm], [mm + '-16', lastDay(mm), 2, mm]])
+  const qPers = [...new Set(all.filter(g => g.cat === 'f_quincena').map(g => g.fecha.slice(0, 7)))].sort().flatMap(mm => [[mm + '-01', mm + '-05', 5, mm], [mm + '-06', mm + '-15', 1, mm], [mm + '-16', lastDay(mm), 2, mm]])
     .map(([a, b, n, mm]) => ({ a, b, n, mm, j: all.filter(g => g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b).reduce((x, g) => x + g.monto, 0), u: U.filter(u => u.fondo === 'f_quincena' && u.fecha >= a && u.fecha <= b).reduce((x, u) => x + u.monto, 0) }))
     .filter(p => p.j || p.u);
-  const qSub = qPers.map(p => `<tr><td style="padding-left:28px">↳ ${dl({ tipo: 'fondo', cat: 'f_quincena', desde: p.a, hasta: p.b }, `Quincena del ${Number(p.b.slice(8))} de ${mLabel(p.mm).split(' ')[0].toLowerCase()}`)}<span class="cell-b">Acumulado del ${fmtDate(p.a)} al ${fmtDate(p.b)}</span></td><td class="r num">${money(p.j)}</td><td class="r num">${p.u ? money(p.u) : '—'}</td><td class="r num">${money(p.j - p.u)}${p.u >= p.j - 0.005 && p.j ? ' <span class="st good">Usado</span>' : p.b < todayISO() ? ' <span class="st warn">Sin registrar uso</span>' : ' <span class="st">Acumulando</span>'}</td></tr>`).join('');
-  const cyc = per.map(([a, b, n]) => { const j = all.filter(g => g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b).reduce((x, g) => x + g.monto, 0);
-    const q = qs.find(q => q.id === `${m}-q${n}`), qn = q ? q.lineas.reduce((x, l) => x + l.neto, 0) : null;
-    const u = U.filter(u => u.fondo === 'f_quincena' && u.fecha >= a && u.fecha <= b).reduce((x, u) => x + u.monto, 0);
-    return `<tr><td>${n === 1 ? 'Primera' : 'Segunda'} quincena <span class="cell-b">${fmtDate(a)} – ${fmtDate(b)}</span></td><td class="r num">${money(j)}</td><td class="r num">${u ? money(u) : '—'}</td><td class="r num">${qn == null ? '<span class="hint">Sin cargar</span>' : money(qn)}</td><td class="r num">${qn == null ? '—' : `<span class="${j - qn < 0 ? 'neg' : 'pos'}">${j - qn < 0 ? 'Faltaron ' + money(qn - j) : 'Sobraron ' + money(j - qn)}</span>`}</td></tr>`; }).join('');
+  const qSub = qPers.map(p => `<tr><td style="padding-left:28px">↳ ${dl({ tipo: 'fondo', cat: 'f_quincena', desde: p.a, hasta: p.b }, `${p.n === 5 ? 'Comisiones del 5' : 'Quincena del ' + Number(p.b.slice(8))} de ${mLabel(p.mm).split(' ')[0].toLowerCase()}`)}<span class="cell-b">Acumulado del ${fmtDate(p.a)} al ${fmtDate(p.b)}</span></td><td class="r num">${money(p.j)}</td><td class="r num">${p.u ? money(p.u) : '—'}</td><td class="r num">${money(p.j - p.u)}${p.u >= p.j - 0.005 && p.j ? ' <span class="st good">Usado</span>' : p.b < todayISO() ? ' <span class="st warn">Sin registrar uso</span>' : ' <span class="st">Acumulando</span>'}</td></tr>`).join('');
+  const qAp = (a, b) => all.filter(g => g.cat === 'f_quincena' && g.fecha >= a && g.fecha <= b).reduce((x, g) => x + g.monto, 0), qUs = (a, b) => U.filter(u => u.fondo === 'f_quincena' && u.fecha >= a && u.fecha <= b).reduce((x, u) => x + u.monto, 0);
+  let saldo = qAp('0000', addM(m, -1) + '-31') - qUs('0000', addM(m, -1) + '-31');
+  const cyc = [[m + '-01', m + '-05', 'c5', 'Comisiones e incentivos (día 5)'], [m + '-06', m + '-15', 'q1', 'Primera quincena (día 15)'], [m + '-16', last, 'q2', `Segunda quincena (día ${Number(last.slice(8))})`]].map(([a, b, k, t]) => {
+    const ant = saldo, j = qAp(a, b), u = qUs(a, b), q = qs.find(q => q.id === `${m}-${k}`), qn = q ? q.lineas.reduce((x, l) => x + l.neto, 0) : null; saldo = ant + j - u;
+    return `<tr><td>${t} <span class="cell-b">Apartado del ${fmtDate(a)} al ${fmtDate(b)}</span></td><td class="r num">${ant ? money(ant) : '—'}</td><td class="r num">${money(j)}</td><td class="r num"><strong>${money(ant + j)}</strong></td><td class="r num">${qn == null ? '<span class="hint">Sin cargar</span>' : money(qn)}</td><td class="r num">${u ? money(u) : '—'}</td><td class="r num"><strong>${money(saldo)}</strong></td></tr>`; }).join('');
   return `<div class="panel" id="fuPanel"><div class="panel-head"><h2>Saldo de cada fondo</h2><span class="hint">Lo apartado menos lo que se ha usado</span></div>
     ${ks.length ? `<div class="scroll"><table><thead><tr><th>Fondo</th><th class="r">Apartado</th><th class="r">Usado</th><th class="r">Saldo</th></tr></thead><tbody>
     ${ks.map(k => `<tr${k.id === 'f_quincena' ? ' class="sub"' : ''}><td>${fMov(k)}</td><td class="r num">${money(ap(k.id))}</td><td class="r num">${us(k.id) ? money(us(k.id)) : '—'}</td><td class="r num"><strong>${money(ap(k.id) - us(k.id))}</strong></td></tr>${k.id === 'f_quincena' ? qSub : ''}`).join('')}
     <tr class="foot"><td>Total</td><td class="r num">${money(tA)}</td><td class="r num">${money(tU)}</td><td class="r num">${money(tA - tU)}</td></tr></tbody></table></div>` : '<p class="hint">Todavía no hay fondos.</p>'}
-    <h3 style="font-size:16px;margin:16px 0 8px">Fondo de quincena en ${mLabel(m)}</h3>
-    <p class="hint" style="margin:0 0 8px">El fondo se reinicia en cada pago de quincena: lo apartado del 1 al 15 es para la nómina del 15, y lo del 16 al fin de mes para la del ${Number(last.slice(8))}.</p>
-    <div class="scroll"><table><thead><tr><th>Periodo</th><th class="r">Juntado en el fondo</th><th class="r">Usado (registrado)</th><th class="r">Nómina neta de esa quincena</th><th class="r">Diferencia</th></tr></thead><tbody>${cyc}</tbody></table></div>
+    <h3 style="font-size:16px;margin:16px 0 8px">Fondo de nómina en ${mLabel(m)}</h3>
+    <p class="hint" style="margin:0 0 8px">Hay tres pagos al mes: el día 5 (comisiones e incentivos), el 15 y el ${Number(last.slice(8))} (quincenas). Lo que sobra del fondo en un pago pasa al siguiente.</p>
+    <div class="scroll"><table><thead><tr><th>Pago</th><th class="r">Venía de antes</th><th class="r">Apartado</th><th class="r">Había en el fondo</th><th class="r">Nómina neta</th><th class="r">Se pagó del fondo</th><th class="r">Quedó</th></tr></thead><tbody>${cyc}</tbody></table></div>
     ${U.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Usos registrados</h3><div class="scroll"><table><thead><tr><th>Fecha</th><th>Fondo</th><th>Para qué</th><th class="r">Monto</th><th></th></tr></thead><tbody>
       ${[...U].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(u => `<tr><td class="num">${fmtDate(u.fecha)}</td><td>${esc(FCAT[u.fondo]?.n || u.fondo)}</td><td>${esc(u.nota || '')}</td><td class="r num">${money(u.monto, true)}</td><td class="r"><button class="lnk danger" data-fudel="${esc(u.id)}">Quitar</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     <h3 style="font-size:16px;margin:16px 0 8px">Registrar que se usó un fondo</h3>
@@ -1274,22 +1275,22 @@ function renderVehiculos() {
 
 const PL3 = ['Nuevos empleados', 'Leo Muebles II', 'Leo Muebles'];
 function qForm() {
-  const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = `${m}-q${n}`;
+  const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = n === 5 ? `${m}-c5` : `${m}-q${n}`;
   const ex = (NOM().quincenas || []).find(q => q.id === id), byE = Object.fromEntries((ex?.lineas || []).map(l => [l.emp, l]));
   const emps = NOM().empleados.filter(e => PL3.includes(e.planilla) || byE[e.id]).sort((a, b) => PL3.indexOf(a.planilla) - PL3.indexOf(b.planilla) || a.nombre.localeCompare(b.nombre));
-  const fecha = ex?.fecha || (n === 1 ? m + '-15' : lastDay(m));
-  return `<div class="panel" id="qfPanel"><div class="panel-head"><h2>${ex ? 'Editar' : 'Cargar'} quincena</h2><span class="hint">${mLabel(m)} · la nómina impresa de cada quincena</span></div>
-    <div class="chips" style="margin-bottom:12px">${[1, 2].map(k => `<button class="chip${k === n ? ' on' : ''}" data-qfn="${k}">${k === 1 ? 'Primera quincena (al 15)' : 'Segunda quincena (al ' + Number(lastDay(m).slice(8)) + ')'}</button>`).join('')}</div>
-    ${ex ? `<p class="explain" style="margin-bottom:12px">Esta quincena ya está cargada. Lo que cambies aquí la reemplaza.</p>` : ''}
+  const fecha = ex?.fecha || (n === 5 ? m + '-05' : n === 1 ? m + '-15' : lastDay(m)), c5 = n === 5;
+  return `<div class="panel" id="qfPanel"><div class="panel-head"><h2>${ex ? 'Editar' : 'Cargar'} ${c5 ? 'nómina de comisiones' : 'quincena'}</h2><span class="hint">${mLabel(m)} · la nómina impresa de cada quincena</span></div>
+    <div class="chips" style="margin-bottom:12px">${[5, 1, 2].map(k => `<button class="chip${k === n ? ' on' : ''}" data-qfn="${k}">${k === 5 ? 'Comisiones e incentivos (día 5)' : k === 1 ? 'Primera quincena (al 15)' : 'Segunda quincena (al ' + Number(lastDay(m).slice(8)) + ')'}</button>`).join('')}</div>
+    ${ex ? `<p class="explain" style="margin-bottom:12px">${c5 ? 'Esta nómina de comisiones' : 'Esta quincena'} ya está cargada. Lo que cambies aquí la reemplaza.</p>` : ''}
     <label class="f" style="max-width:220px;margin-bottom:10px">Fecha de pago<input type="date" id="qf-fecha" value="${fecha}"></label>
-    <div class="scroll"><table><thead><tr><th>Empleado</th><th>Planilla</th><th class="r">Sueldo mensual</th><th class="r">Salario ganado</th><th class="r">Descuento</th><th>Nota del descuento</th></tr></thead><tbody>
-    ${emps.map(e => { const l = byE[e.id]; const g = l ? l.ganado : (e.salario ? e.salario / 2 : '');
+    <div class="scroll"><table><thead><tr><th>Empleado</th><th>Planilla</th><th class="r">Sueldo mensual</th><th class="r">${c5 ? 'Comisión / incentivo' : 'Salario ganado'}</th><th class="r">Descuento</th><th>Nota del descuento</th></tr></thead><tbody>
+    ${emps.map(e => { const l = byE[e.id]; const g = l ? l.ganado : (!c5 && e.salario ? e.salario / 2 : '');
       return `<tr><td>${esc(e.nombre)}</td><td class="hint">${esc(l?.planilla || e.planilla)}</td><td class="r num">${e.salario ? money(e.salario) : '—'}</td>
         <td class="r"><input class="num" style="width:110px;text-align:right" type="number" min="0" step="0.01" inputmode="decimal" data-qg="${esc(e.id)}" value="${g === '' ? '' : g}" aria-label="Salario ganado de ${esc(e.nombre)}"></td>
         <td class="r"><input class="num" style="width:100px;text-align:right" type="number" min="0" step="0.01" inputmode="decimal" data-qd="${esc(e.id)}" value="${l?.desc || ''}" aria-label="Descuento de ${esc(e.nombre)}"></td>
         <td><input style="width:100%;min-width:140px" maxlength="80" data-qn="${esc(e.id)}" value="${esc(l?.descNota || '')}" placeholder="Ej. abono préstamo" aria-label="Nota del descuento de ${esc(e.nombre)}"></td></tr>`; }).join('')}</tbody></table></div>
-    <p class="hint" style="margin:8px 0">Ya trae el sueldo ÷ 2 de cada uno: cambia lo que sea distinto. Deja en blanco o en 0 a quien no cobró. Para agregar a alguien, primero agrégalo como empleado con su planilla.</p>
-    <div class="btns"><button class="btn primary" id="qfSave" type="button">Guardar quincena</button>${ex ? '<button class="btn danger" id="qfDel" type="button">Borrar esta quincena</button>' : ''}</div></div>`;
+    <p class="hint" style="margin:8px 0">${c5 ? 'La nómina del 5 es de comisiones e incentivos: escribe lo que cobró cada uno.' : 'Ya trae el sueldo ÷ 2 de cada uno: cambia lo que sea distinto.'} Deja en blanco o en 0 a quien no cobró. Para agregar a alguien, primero agrégalo como empleado con su planilla.</p>
+    <div class="btns"><button class="btn primary" id="qfSave" type="button">Guardar ${c5 ? 'nómina del 5' : 'quincena'}</button>${ex ? `<button class="btn danger" id="qfDel" type="button">Borrar ${c5 ? 'esta nómina' : 'esta quincena'}</button>` : ''}</div></div>`;
 }
 function fillEmpSel() { const s = $('#g-emp'), v = s.value; s.innerHTML = '<option value="">Ninguno</option>' + NOM().empleados.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join(''); s.value = v; }
 const cedKey = c => String(c || '').replace(/\D/g, '');
@@ -1383,8 +1384,9 @@ function renderNomina() {
   const quinc = qs.map(q => { const pl = [...new Set(q.lineas.map(l => l.planilla))];
     const sumP = (p, f) => q.lineas.filter(l => l.planilla === p).reduce((a, l) => a + (l[f] || 0), 0);
     const an = p => (q.anotaciones || []).find(a => a.planilla === p);
+    const qd = q.id.endsWith('-q1') && (N.quincenas || []).some(x => x.id === q.periodo + '-c5') && (q.desde || '') <= q.periodo + '-05' ? q.periodo + '-06' : (q.desde || m + '-01');
     const comps = allG.filter(g => isComp(g) && compOwner(g) === q.id), ct = comps.reduce((a, g) => a + g.monto, 0);
-    const bulk = [...gs.filter(g => g.cat === 'nomina' && !isComp(g) && /^(nomina|fondo para nomina)/.test(normTxt(g.desc).trim()) && g.fecha >= (q.desde || m + '-01') && g.fecha <= q.fecha), ...comps];
+    const bulk = [...gs.filter(g => g.cat === 'nomina' && !isComp(g) && /^(nomina|fondo para nomina)/.test(normTxt(g.desc).trim()) && g.fecha >= qd && g.fecha <= q.fecha), ...comps];
     const bt = bulk.reduce((a, g) => a + g.monto, 0), tn = q.lineas.reduce((a, l) => a + l.neto, 0), ta = (q.anotaciones || []).reduce((a, x) => a + (x.total - sumP(x.planilla, 'neto')), 0);
     return `<div class="panel"><div class="panel-head"><h2>${esc(q.titulo)}</h2><span class="hint">${q.lineas.length} empleados · pagada al ${fmtDate(q.fecha)}</span></div>
       <div class="scroll"><table><thead><tr><th>Planilla</th><th class="r">Empleados</th><th class="r">Salario ganado</th><th class="r">Descuentos</th><th class="r">Neto a pagar</th><th class="r">Total anotado a mano</th></tr></thead><tbody>
@@ -1396,7 +1398,7 @@ function renderNomina() {
         const row = (a, b, c) => `<tr><td>${a}</td><td class="r num">${b}</td><td>${c || ''}</td></tr>`;
         return `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Cómo se pagó</th><th class="r">Monto</th><th>Detalle</th></tr></thead><tbody>
         ${row('Fondo para nómina', money(ft), fu.map(u => esc(u.nota || '')).join('; ') || '<span class="hint">No se registró uso del fondo</span>')}
-        ${row('Efectivo de caja (anotado como nómina)', dl({ tipo: 'gasto', sinEmp: true }, money(cj)), `${fmtDate(q.desde || m + '-01')} al ${fmtDate(q.fecha)}`)}
+        ${row('Efectivo de caja (anotado como nómina)', dl({ tipo: 'gasto', sinEmp: true }, money(cj)), `${fmtDate(qd)} al ${fmtDate(q.fecha)}`)}
         ${row('Completivos de nómina (anotados después)', money(ct), comps.map(g => `${fmtDate(g.fecha)} · ${esc(name(g.suc))} · ${esc(g.desc)} ${money(g.monto)}`).join('<br>') || '—')}
         <tr class="sub"><td><strong>Total pagado</strong></td><td class="r num"><strong>${money(pag)}</strong></td><td>Nómina neta ${money(tn + ta)} · ${Math.abs(df) < 1 ? 'cuadra' : `<strong class="${df > 0 ? 'neg' : ''}">${df > 0 ? 'faltan' : 'sobran'} ${money(Math.abs(df))}</strong>${df > 0 ? ' (pagado de otra caja, transferencia o completivo del día sin anotar)' : ''}`}</td></tr></tbody></table></div>`; })()}</div>`; }).join('');
   v.innerHTML = `<div class="kpis">${kpi('Nómina del mes (neto)', qNeto, null, true)}${kpi('Pagos de caja a empleados', cajaT, { tipo: 'gasto', anyEmp: true })}${kpi('Préstamos y avances', sumK('prestamo'), { tipo: 'gasto', anyEmp: true, ek: 'prestamo' })}${aport.map(t => `<div class="kpi"><span class="lbl">${OTIP[t.tipo]} ${mLabel(t.periodo, true)}</span><strong>${money(t.monto)}</strong><span class="st ${taxState(t).l}">${taxState(t).t}</span></div>`).join('')}</div>
@@ -1728,7 +1730,7 @@ document.addEventListener('click', async e => {
     const e = { id, nombre: nom, alias: alias.length ? alias : [nom.split(' ')[0]], planilla: $('#ne-pla').value.trim() || 'Fuera de nómina', salario: parseFloat($('#ne-sal').value) || 0, cedula: $('#ne-ced').value.trim(), enTss: $('#ne-tss').checked };
     try { await saveCfg({ ...S.cfg, nomina: { ...N, empleados: [...N.empleados, e] } }); toast('Empleado agregado'); render(); } catch (x) { toast(errMsg(x)); } return; }
   if (t.dataset.qfn) { S.qfn = Number(t.dataset.qfn); render(); $('#qfPanel')?.scrollIntoView({ block: 'start' }); return; }
-  if (t.id === 'qfSave' || t.id === 'qfDel') { const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = `${m}-q${n}`, N = NOM();
+  if (t.id === 'qfSave' || t.id === 'qfDel') { const m = S.mes, n = S.qfn || (Number(todayISO().slice(8, 10)) > 15 || todayISO().slice(0, 7) !== m ? 2 : 1), id = n === 5 ? `${m}-c5` : `${m}-q${n}`, N = NOM();
     const rest = (N.quincenas || []).filter(q => q.id !== id);
     if (t.id === 'qfDel') { if (S.qfDel !== id) { S.qfDel = id; toast('Toca "Borrar esta quincena" otra vez para confirmar.'); return; }
       try { await saveCfg({ ...S.cfg, nomina: { ...N, quincenas: rest } }); S.qfDel = null; toast('Quincena borrada'); render(); } catch (x) { toast(errMsg(x)); } return; }
@@ -1739,8 +1741,8 @@ document.addEventListener('click', async e => {
       if (!ganado && !desc && !old[e.id]) return;
       lineas.push({ emp: e.id, planilla: old[e.id]?.planilla || e.planilla, ganado, desc, descNota, neto: Math.round((ganado - desc) * 100) / 100 }); });
     if (!lineas.length) { toast('Escribe el salario ganado de al menos un empleado.'); return; }
-    const q = { ...(ex || {}), id, periodo: m, titulo: (n === 1 ? 'Primera' : 'Segunda') + ' quincena de ' + mLabel(m).split(' ')[0].toLowerCase(), desde: n === 1 ? m + '-01' : m + '-16', fecha, lineas };
-    try { await saveCfg({ ...S.cfg, nomina: { ...N, quincenas: [...rest, q].sort((a, b) => a.id.localeCompare(b.id)) } }); toast(`Quincena guardada: ${lineas.length} empleados, neto ${money(lineas.reduce((a, l) => a + l.neto, 0))}`); render(); } catch (x) { toast(errMsg(x)); } return; }
+    const q = { ...(ex || {}), id, periodo: m, titulo: ex?.titulo || (n === 5 ? 'Comisiones e incentivos del 5 de ' : (n === 1 ? 'Primera' : 'Segunda') + ' quincena de ') + mLabel(m).split(' ')[0].toLowerCase(), tipo: n === 5 ? 'comisiones' : 'quincena', desde: n === 5 ? m + '-01' : n === 1 ? m + '-06' : m + '-16', fecha, lineas };
+    try { await saveCfg({ ...S.cfg, nomina: { ...N, quincenas: [...rest, q].sort((a, b) => a.id.localeCompare(b.id)) } }); toast(`${n === 5 ? 'Nómina del 5' : 'Quincena'} guardada: ${lineas.length} empleados, neto ${money(lineas.reduce((a, l) => a + l.neto, 0))}`); render(); } catch (x) { toast(errMsg(x)); } return; }
   if (t.id === 'liqAdd') { const tipo = $('#lq-tipo').value, per = $('#lq-per').value, monto = Math.round((parseFloat($('#lq-monto').value) || 0) * 100) / 100, vence = $('#lq-vence').value;
     if (!/^\d{4}-\d{2}$/.test(per)) { toast('Elige el periodo (mes).'); return; } if (!(monto > 0)) { toast('Escribe el monto a pagar.'); return; }
     const ob = JSON.parse(JSON.stringify(oblig())), id = `${tipo}-${per}`, prev = (ob.impuestos || []).find(x => x.id === id);

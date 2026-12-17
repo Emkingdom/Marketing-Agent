@@ -1401,7 +1401,7 @@ function renderNomina() {
     const sumP = (p, f) => q.lineas.filter(l => l.planilla === p).reduce((a, l) => a + (l[f] || 0), 0);
     const an = p => (q.anotaciones || []).find(a => a.planilla === p);
     const qd = q.id.endsWith('-q1') && (N.quincenas || []).some(x => x.id === q.periodo + '-c5') && (q.desde || '') <= q.periodo + '-05' ? q.periodo + '-06' : (q.desde || m + '-01');
-    const comps = q.tipo === 'regalia' ? allG.filter(g => isCompRg(g) && g.fecha >= q.fecha && g.fecha.slice(0, 7) === q.periodo) : allG.filter(g => isComp(g) && compOwner(g) === q.id), ct = comps.reduce((a, g) => a + g.monto, 0);
+    const comps = q.tipo === 'regalia' ? allG.filter(g => { if (!isCompRg(g)) return false; const vtG = g.suc === 's3' || /villa\s*tapia/.test(normTxt(g.desc + ' ' + (g.nota || ''))), vtQ = /vt$/.test(q.id); return vtQ ? vtG && g.fecha >= addDays(q.fecha, -10) && g.fecha <= addDays(q.fecha, 7) : !vtG && g.fecha >= q.fecha && g.fecha.slice(0, 7) === q.periodo; }) : allG.filter(g => isComp(g) && compOwner(g) === q.id), ct = comps.reduce((a, g) => a + g.monto, 0);
     const bulk = [...gs.filter(g => q.tipo !== 'regalia' && g.cat === 'nomina' && !isComp(g) && !isCompRg(g) && /^(nomina|fondo para nomina)/.test(normTxt(g.desc).trim()) && g.fecha >= qd && g.fecha <= q.fecha), ...comps];
     const bt = bulk.reduce((a, g) => a + g.monto, 0), tn = q.lineas.reduce((a, l) => a + l.neto, 0), ta = (q.anotaciones || []).reduce((a, x) => a + (x.total - sumP(x.planilla, 'neto')), 0);
     return `<div class="panel"><div class="panel-head"><h2>${esc(q.titulo)}</h2><span class="hint">${q.lineas.length} empleados · pagada al ${fmtDate(q.fecha)}</span></div>

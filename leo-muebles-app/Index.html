@@ -468,7 +468,7 @@ const IMETS = [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['t
 const catName = g => tipoOf(g) === 'fondo' ? (FCAT[g.cat]?.n || 'Otros ahorros') : tipoOf(g) === 'deposito' ? 'Depósito bancario' : tipoOf(g) === 'ingreso' ? (ICAT[g.cat]?.n || 'Otros ingresos') : (GCAT[g.cat]?.n || 'Otros gastos');
 const tipoOf = g => (g.cat && FCAT[g.cat]) ? 'fondo' : (g.tipo || 'gasto');
 const METODOS = {
-  gasto: { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', cheque: 'Cheque' },
+  gasto: { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', cheque: 'Cheque', desconocido: 'Origen desconocido' },
   ingreso: { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', cheque: 'Cheque' },
   deposito: { efectivo: 'Efectivo', cheque: 'Cheques' },
   fondo: { efectivo: 'Efectivo', transferencia: 'Transferencia' },

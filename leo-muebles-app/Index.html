@@ -1378,15 +1378,16 @@ function renderNomina() {
   const nx = addM(m, 1), nxD = S.months[nx] || S.peek?.[nx];
   if (!nxD && S.db && S.mode === 'live' && !S.peekReq?.[nx]) { (S.peekReq ||= {})[nx] = 1; S.db.doc('meses/' + nx).get().then(sn => { (S.peek ||= {})[nx] = sn.exists ? sn.data() : { items: {} }; render(); }).catch(() => {}); }
   const allG = [...Object.values(S.months), nxD].flatMap(d => Object.values(d?.items || {})).filter(g => g && tipoOf(g) === 'gasto');
-  const allQ = [...(N.quincenas || [])].sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const isComp = g => { const t = normTxt(g.desc || ''); return /complet/.test(t) && /nomina|pago/.test(t) && !/vacacion/.test(t); };
+  const allQ = [...(N.quincenas || [])].filter(q => q.tipo !== 'regalia' && !/vt$/.test(q.id)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const isComp = g => { const t = normTxt(g.desc || ''); return /complet/.test(t) && /nomina|pago/.test(t) && !/vacacion|regalia/.test(t); };
+  const isCompRg = g => { const t = normTxt(g.desc || ''); return /complet/.test(t) && /regalia/.test(t); };
   const compOwner = g => { const dd = q => (new Date(g.fecha) - new Date(q.fecha)) / 864e5; const prev = allQ.find(q => dd(q) > 0 && dd(q) <= 7); return (prev || allQ.find(q => q.fecha === g.fecha))?.id; };
   const quinc = qs.map(q => { const pl = [...new Set(q.lineas.map(l => l.planilla))];
     const sumP = (p, f) => q.lineas.filter(l => l.planilla === p).reduce((a, l) => a + (l[f] || 0), 0);
     const an = p => (q.anotaciones || []).find(a => a.planilla === p);
     const qd = q.id.endsWith('-q1') && (N.quincenas || []).some(x => x.id === q.periodo + '-c5') && (q.desde || '') <= q.periodo + '-05' ? q.periodo + '-06' : (q.desde || m + '-01');
-    const comps = allG.filter(g => isComp(g) && compOwner(g) === q.id), ct = comps.reduce((a, g) => a + g.monto, 0);
-    const bulk = [...gs.filter(g => g.cat === 'nomina' && !isComp(g) && /^(nomina|fondo para nomina)/.test(normTxt(g.desc).trim()) && g.fecha >= qd && g.fecha <= q.fecha), ...comps];
+    const comps = q.tipo === 'regalia' ? allG.filter(g => isCompRg(g) && g.fecha >= q.fecha && g.fecha.slice(0, 7) === q.periodo) : allG.filter(g => isComp(g) && compOwner(g) === q.id), ct = comps.reduce((a, g) => a + g.monto, 0);
+    const bulk = [...gs.filter(g => q.tipo !== 'regalia' && g.cat === 'nomina' && !isComp(g) && !isCompRg(g) && /^(nomina|fondo para nomina)/.test(normTxt(g.desc).trim()) && g.fecha >= qd && g.fecha <= q.fecha), ...comps];
     const bt = bulk.reduce((a, g) => a + g.monto, 0), tn = q.lineas.reduce((a, l) => a + l.neto, 0), ta = (q.anotaciones || []).reduce((a, x) => a + (x.total - sumP(x.planilla, 'neto')), 0);
     return `<div class="panel"><div class="panel-head"><h2>${esc(q.titulo)}</h2><span class="hint">${q.lineas.length} empleados · pagada al ${fmtDate(q.fecha)}</span></div>
       <div class="scroll"><table><thead><tr><th>Planilla</th><th class="r">Empleados</th><th class="r">Salario ganado</th><th class="r">Descuentos</th><th class="r">Neto a pagar</th><th class="r">Total anotado a mano</th></tr></thead><tbody>
@@ -1394,10 +1395,10 @@ function renderNomina() {
         ${q.lineas.filter(l => l.planilla === p).map(l => { const e = empById(l.emp); return `<tr><td><button class="cellbtn" data-empsel="${esc(l.emp)}">${esc(e?.nombre || l.emp)}</button>${e?.cargo ? `<span class="cell-b">${esc(e.cargo)}</span>` : ''}</td><td class="r num">${e?.salario ? money(e.salario) : '—'}</td><td class="r num">${money(l.ganado)}</td><td class="r num">${l.desc ? money(l.desc) + (l.descNota ? `<span class="cell-b">${esc(l.descNota)}</span>` : '') : '—'}</td><td class="r num">${money(l.neto)}</td></tr>`; }).join('')}</tbody></table></details></td>
         <td class="r num">${q.lineas.filter(l => l.planilla === p).length}</td><td class="r num">${money(sumP(p, 'ganado'))}</td><td class="r num">${sumP(p, 'desc') ? money(sumP(p, 'desc')) : '—'}</td><td class="r num"><strong>${money(sumP(p, 'neto'))}</strong></td><td class="r num">${an(p) ? money(an(p).total) + `<span class="cell-b">${esc(an(p).nota)}</span>` : '—'}</td></tr>`).join('')}
       <tr class="foot"><td>Total</td><td class="r num">${q.lineas.length}</td><td class="r num">${money(q.lineas.reduce((a, l) => a + l.ganado, 0))}</td><td class="r num">${money(q.lineas.reduce((a, l) => a + (l.desc || 0), 0))}</td><td class="r num">${money(tn)}</td><td class="r num">${ta ? money(tn + ta) : ''}</td></tr></tbody></table></div>
-      ${(() => { const fu = (S.cfg.fondoUsos || []).filter(u => u.fondo === 'f_quincena' && (u.id === 'fu_' + q.id || (!String(u.id).startsWith('fu_20') && u.fecha === q.fecha))), ft = fu.reduce((a, u) => a + u.monto, 0), cj = bt - ct, pag = ft + bt, df = tn + ta - pag;
+      ${(() => { const fu = (S.cfg.fondoUsos || []).filter(u => u.fondo === (q.tipo === 'regalia' ? 'f_regalia' : 'f_quincena') && (u.id === 'fu_' + q.id || (!String(u.id).startsWith('fu_20') && u.fecha === q.fecha))), ft = fu.reduce((a, u) => a + u.monto, 0), cj = bt - ct, pag = ft + bt, df = tn + ta - pag;
         const row = (a, b, c) => `<tr><td>${a}</td><td class="r num">${b}</td><td>${c || ''}</td></tr>`;
         return `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Cómo se pagó</th><th class="r">Monto</th><th>Detalle</th></tr></thead><tbody>
-        ${row('Fondo para nómina', money(ft), fu.map(u => esc(u.nota || '')).join('; ') || '<span class="hint">No se registró uso del fondo</span>')}
+        ${row(q.tipo === 'regalia' ? 'Fondo para regalía' : 'Fondo para nómina', money(ft), fu.map(u => esc(u.nota || '')).join('; ') || '<span class="hint">No se registró uso del fondo</span>')}
         ${row('Efectivo de caja (anotado como nómina)', dl({ tipo: 'gasto', sinEmp: true }, money(cj)), `${fmtDate(qd)} al ${fmtDate(q.fecha)}`)}
         ${row('Completivos de nómina (anotados después)', money(ct), comps.map(g => `${fmtDate(g.fecha)} · ${esc(name(g.suc))} · ${esc(g.desc)} ${money(g.monto)}`).join('<br>') || '—')}
         <tr class="sub"><td><strong>Total pagado</strong></td><td class="r num"><strong>${money(pag)}</strong></td><td>Nómina neta ${money(tn + ta)} · ${Math.abs(df) < 1 ? 'cuadra' : `<strong class="${df > 0 ? 'neg' : ''}">${df > 0 ? 'faltan' : 'sobran'} ${money(Math.abs(df))}</strong>${df > 0 ? ' (pagado de otra caja, transferencia o completivo del día sin anotar)' : ''}`}</td></tr></tbody></table></div>`; })()}</div>`; }).join('');

@@ -599,6 +599,9 @@ function alerts(m) {
       html: `<details class="nd"><summary>Pendiente de pagar en impuestos, aportes y seguros: <strong>${money(o.penTax + o.salSeg)}</strong>${o.venTax + o.venSeg ? ` (vencido ${money(o.venTax + o.venSeg)})` : ''}. <span class="lnk">Ver detalle</span></summary>
         <div style="margin-top:8px;display:grid;gap:4px">${items.map(i => `<div class="${i.bad ? 'neg' : ''}">• ${esc(i.txt)}</div>`).join('')}<div><strong>Saldo total de seguros: ${money(o.salSeg)}</strong></div></div></details>` });
   }
+  { const pq = (S.cfg.pendientes || []).filter(x => !x.mes || x.mes === m);
+    if (pq.length) out.push({ l: 'bad', tag: 'Por aclarar', html: `<details class="nd"><summary><strong>${pq.length} preguntas pendientes para la gerencia</strong> sobre dinero que falta o no está claro. <span class="lnk">Ver lista</span></summary>
+      <table><thead><tr><th>#</th><th>Sucursal</th><th>Fecha</th><th class="r">Monto</th><th>Qué preguntar</th></tr></thead><tbody>${pq.map((x, k) => `<tr><td>${k + 1}</td><td>${esc(x.suc || '')}</td><td>${esc(x.fecha || '')}</td><td class="r num"><strong>${esc(x.monto || '')}</strong></td><td>${esc(x.txt || '')}</td></tr>`).join('')}</tbody></table></details>` }); }
   const nd = (S.cfg.notasDep || []).filter(x => (x.fecha || '').slice(0, 7) === m).sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
   if (nd.length) {
     const tot = nd.reduce((a, x) => a + (Number(x.monto) || 0), 0);
@@ -971,7 +974,7 @@ function filtered() {
   return items(S.mes).filter(g => (ft === 'todos' || tipoOf(g) === ft) && (fs === 'todas' || g.suc === fs) && (fc === 'todas' || g.cat === fc) &&
     (!d1 || (g.fecha || '') >= d1) && (!d2 || (g.fecha || '') <= d2) &&
     (!q || (g.desc || '').toLowerCase().includes(q) || (g.prov || '').toLowerCase().includes(q) || (g.nota || '').toLowerCase().includes(q)))
-    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.ts || '').localeCompare(a.ts || ''));
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || String(b.ts || '').localeCompare(String(a.ts || '')));
 }
 function renderList() {
   const el = $('#gList');

@@ -1378,10 +1378,10 @@ function renderNomina() {
   const nx = addM(m, 1), nxD = S.months[nx] || S.peek?.[nx];
   if (!nxD && S.db && S.mode === 'live' && !S.peekReq?.[nx]) { (S.peekReq ||= {})[nx] = 1; S.db.doc('meses/' + nx).get().then(sn => { (S.peek ||= {})[nx] = sn.exists ? sn.data() : { items: {} }; render(); }).catch(() => {}); }
   const allG = [...Object.values(S.months), nxD].flatMap(d => Object.values(d?.items || {})).filter(g => g && tipoOf(g) === 'gasto');
-  const allQ = [...(N.quincenas || [])].filter(q => q.tipo !== 'regalia' && !/vt$/.test(q.id)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const allQ0 = [...(N.quincenas || [])].filter(q => q.tipo !== 'regalia').sort((a, b) => b.fecha.localeCompare(a.fecha));
   const isComp = g => { const t = normTxt(g.desc || ''); return /complet/.test(t) && /nomina|pago/.test(t) && !/vacacion|regalia/.test(t); };
   const isCompRg = g => { const t = normTxt(g.desc || ''); return /complet/.test(t) && /regalia/.test(t); };
-  const compOwner = g => { const dd = q => (new Date(g.fecha) - new Date(q.fecha)) / 864e5; const prev = allQ.find(q => dd(q) > 0 && dd(q) <= 7); return (prev || allQ.find(q => q.fecha === g.fecha))?.id; };
+  const compOwner = g => { const hasVT = per => allQ0.some(x => /vt$/.test(x.id) && x.periodo === per), allQ = allQ0.filter(q => g.suc === 's3' ? (/vt$/.test(q.id) || !hasVT(q.periodo)) : !/vt$/.test(q.id)); const dd = q => (new Date(g.fecha) - new Date(q.fecha)) / 864e5; const prev = allQ.find(q => dd(q) > 0 && dd(q) <= 7); return (prev || allQ.find(q => q.fecha === g.fecha))?.id; };
   const quinc = qs.map(q => { const pl = [...new Set(q.lineas.map(l => l.planilla))];
     const sumP = (p, f) => q.lineas.filter(l => l.planilla === p).reduce((a, l) => a + (l[f] || 0), 0);
     const an = p => (q.anotaciones || []).find(a => a.planilla === p);
